@@ -1533,7 +1533,7 @@ img.brand-icon {
   text-decoration: none !important;
 }
 
-/* ── OPERATIONAL BOTTOM FOOTER NAV & CHECK-IN UI ── */
+/* ── OPERATIONAL BOTTOM FOOTER NAV ── */
 .sco-bottom-nav {
   position: fixed;
   bottom: 0;
@@ -1660,10 +1660,6 @@ img.brand-icon {
   border-color: var(--primary);
 }
 
-.ops-store-row.checked-in {
-  border-left: 3px solid #16a34a;
-}
-
 .ops-store-info {
   min-width: 0;
   flex: 1;
@@ -1696,51 +1692,6 @@ img.brand-icon {
 
 .ops-dist-text.far {
   color: #d97706;
-}
-
-.ops-ai-alert {
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: #b91c1c;
-  font-size: 13px;
-  font-weight: 600;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.ops-ai-success {
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  color: #047857;
-  font-size: 13px;
-  font-weight: 600;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.ops-camera-panel {
-  background: var(--surface);
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  padding: 16px;
-  margin-bottom: 14px;
-}
-
-.ops-photo-preview {
-  width: 100%;
-  max-width: 320px;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-  display: block;
-  margin-top: 10px;
 }
 
 

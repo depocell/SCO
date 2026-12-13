@@ -33,12 +33,6 @@
     userLon: null,
     gpsStatus: 'idle',
     gpsError: '',
-    selectedCheckinStore: null,
-    checkinPhotoB64: '',
-    checkinNote: '',
-    checkinSubmitting: false,
-    checkinAlert: null,
-    todayCheckins: [],
     theme: localStorage.getItem('sco_theme') || localStorage.getItem('theme_preference') || 'system',
   };
 
@@ -314,7 +308,7 @@
   // ── ROUTER ──
   function handleRoute() {
     const hash = window.location.hash || '#ringkasan';
-    const validRoutes = ['#ringkasan', '#coverage', '#profil-agen', '#detail', '#kpi-sco', '#kpi-dso', '#jadwal', '#checkin', '#settings'];
+    const validRoutes = ['#ringkasan', '#coverage', '#profil-agen', '#detail', '#kpi-sco', '#kpi-dso', '#jadwal', '#settings'];
     state.currentRoute = validRoutes.includes(hash) ? hash : '#ringkasan';
 
     // Update nav links active state (sidebar + bottom footer nav)
@@ -380,9 +374,6 @@
       case '#jadwal':
         renderJadwalView(container);
         break;
-      case '#checkin':
-        renderCheckinView(container);
-        break;
       case '#settings':
         renderSettingsView(container);
         break;
@@ -405,7 +396,6 @@
       '#kpi-sco': '<i class="fa-solid fa-bullseye" style="color:var(--primary);"></i> KPI & Insentif SCO',
       '#kpi-dso': '<i class="fa-solid fa-award" style="color:var(--primary);"></i> KPI & Insentif DSO',
       '#jadwal': '<i class="fa-solid fa-calendar-check" style="color:var(--primary);"></i> Jadwal Kunjungan',
-      '#checkin': '<i class="fa-solid fa-location-dot" style="color:var(--primary);"></i> Check-in Lapangan',
       '#settings': '<i class="fa-solid fa-gear" style="color:var(--primary);"></i> Pengaturan'
     };
 
@@ -2479,13 +2469,7 @@
     showToast(`File ${filename} berhasil diunduh!`, 'file-csv');
   };
 
-  // ── OPERASIONAL LAPANGAN: JADWAL & CHECK-IN GPS + AI ──
-  function getApiBase() {
-    const h = window.location.hostname;
-    if (h === 'localhost' || h === '127.0.0.1' || h === 'depas.my.id') return '';
-    return 'https://depas.my.id';
-  }
-
+  // ── OPERASIONAL LAPANGAN: JADWAL & GPS ──
   function haversineMeters(lat1, lon1, lat2, lon2) {
     const R = 6371000;
     const toRad = d => (d * Math.PI) / 180;
@@ -2519,11 +2503,6 @@
     const todayName = getTodayNameId().toLowerCase();
     const q = (state.opsSearch || '').trim().toLowerCase();
     const dayFilter = state.opsDayFilter || 'TODAY';
-
-    const checkinMap = {};
-    (state.todayCheckins || []).forEach(c => {
-      checkinMap[String(c.agen_id || '').toUpperCase()] = c;
-    });
 
     const salesAgents = allAgents.filter(a => {
       if (String(a.sco || '').trim() !== state.opsSales) return false;
@@ -2560,12 +2539,10 @@
         if (coords && state.userLat !== null && state.userLon !== null) {
           distM = haversineMeters(state.userLat, state.userLon, coords.lat, coords.lon);
         }
-        const aidUpper = String(a.aid || '').toUpperCase();
         return {
           ...a,
           coords,
           distM,
-          checkedIn: checkinMap[aidUpper] || null,
         };
       });
 
@@ -2578,24 +2555,6 @@
     });
 
     return { stores: filtered, scoList, todayName: getTodayNameId(), fallbackToAll };
-  }
-
-  async function loadTodayCheckins(forceRender = false) {
-    try {
-      const url = `${getApiBase()}/api/sco/checkins?sco=${encodeURIComponent(state.opsSales || '')}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const json = await res.json();
-        if (json.ok) {
-          state.todayCheckins = json.checkins || [];
-          if (forceRender && (state.currentRoute === '#jadwal' || state.currentRoute === '#checkin')) {
-            updateOpsDynamicRegions();
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('[OPS] Gagal memuat riwayat check-in:', e);
-    }
   }
 
   function requestGpsLocation(autoRender = true) {
@@ -2615,14 +2574,14 @@
         state.userLon = pos.coords.longitude;
         state.gpsStatus = 'ready';
         state.gpsError = '';
-        if (state.currentRoute === '#jadwal' || state.currentRoute === '#checkin') {
+        if (state.currentRoute === '#jadwal') {
           updateOpsDynamicRegions();
         }
       },
       (err) => {
         state.gpsStatus = 'error';
         state.gpsError = err.message || 'Gagal membaca lokasi GPS. Pastikan izin lokasi aktif.';
-        if (state.currentRoute === '#jadwal' || state.currentRoute === '#checkin') {
+        if (state.currentRoute === '#jadwal') {
           updateOpsDynamicRegions();
         }
       },
@@ -2630,39 +2589,9 @@
     );
   }
 
-  function compressImageFile(file, maxW = 720, quality = 0.72) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onload = () => {
-          let w = img.width;
-          let h = img.height;
-          if (w > maxW) {
-            h = Math.round((h * maxW) / w);
-            w = maxW;
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.onerror = () => reject(new Error('Gagal memproses file gambar.'));
-        img.src = ev.target.result;
-      };
-      reader.onerror = () => reject(new Error('Gagal membaca file kamera.'));
-      reader.readAsDataURL(file);
-    });
-  }
-
   window.setOpsSales = function (val) {
     state.opsSales = val;
     try { localStorage.setItem('sco_ops_sales', val); } catch (e) {}
-    state.selectedCheckinStore = null;
-    state.checkinAlert = null;
-    loadTodayCheckins(true);
     updateOpsDynamicRegions();
   };
 
@@ -2680,97 +2609,6 @@
     requestGpsLocation(true);
   };
 
-  window.selectCheckinStore = function (aid) {
-    const { stores } = getOpsStoresForSales();
-    const found = stores.find(s => String(s.aid).toUpperCase() === String(aid).toUpperCase());
-    if (found) {
-      state.selectedCheckinStore = found;
-      state.checkinPhotoB64 = '';
-      state.checkinNote = '';
-      state.checkinAlert = null;
-      if (state.currentRoute !== '#checkin') {
-        window.location.hash = '#checkin';
-      } else {
-        renderCurrentRoute();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    }
-  };
-
-  window.onCheckinPhotoSelected = async function (input) {
-    const file = input?.files?.[0];
-    if (!file) return;
-    try {
-      state.checkinAlert = null;
-      state.checkinPhotoB64 = await compressImageFile(file, 720, 0.72);
-      renderCurrentRoute();
-    } catch (err) {
-      state.checkinAlert = { type: 'error', message: err.message };
-      renderCurrentRoute();
-    }
-  };
-
-  window.submitScoCheckin = async function () {
-    const st = state.selectedCheckinStore;
-    if (!st) return;
-    if (!state.checkinPhotoB64) {
-      state.checkinAlert = { type: 'error', message: 'Silakan ambil foto selfie di depan toko terlebih dahulu.' };
-      renderCurrentRoute();
-      return;
-    }
-
-    const noteEl = document.getElementById('checkin-note-input');
-    if (noteEl) state.checkinNote = noteEl.value || '';
-
-    state.checkinSubmitting = true;
-    state.checkinAlert = null;
-    renderCurrentRoute();
-
-    try {
-      const res = await fetch(`${getApiBase()}/api/sco/checkin`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sco_name: state.opsSales,
-          agen_id: st.aid,
-          agen_name: st.name,
-          lat: state.userLat,
-          lon: state.userLon,
-          distance_m: st.distM,
-          photo_b64: state.checkinPhotoB64,
-          note: state.checkinNote,
-        }),
-      });
-      const json = await res.json();
-      if (json.ok) {
-        state.checkinAlert = {
-          type: 'success',
-          message: `Check-in BERHASIL di ${st.name} (${json.checkin?.checkin_time || ''}). ${json.checkin?.ai_reason || ''}`,
-        };
-        state.checkinPhotoB64 = '';
-        state.checkinNote = '';
-        await loadTodayCheckins(false);
-      } else {
-        // Jika ditolak AI, reset foto agar wajib ambil ulang
-        if (json.rejected_by_ai) {
-          state.checkinPhotoB64 = '';
-        }
-        state.checkinAlert = {
-          type: 'error',
-          message: json.error || 'Foto tidak memenuhi syarat check-in di depan toko.',
-        };
-      }
-    } catch (err) {
-      state.checkinAlert = {
-        type: 'error',
-        message: 'Gagal mengirim check-in ke server: ' + err.message,
-      };
-    } finally {
-      state.checkinSubmitting = false;
-      renderCurrentRoute();
-    }
-  };
-
   function getOpsGpsBadgeHtml() {
     if (state.gpsStatus === 'ready') {
       return `<span style="color:#059669; font-weight:700;"><i class="fa-solid fa-location-crosshairs"></i> GPS Aktif (Sorted Terdekat)</span>`;
@@ -2782,8 +2620,6 @@
   }
 
   function renderOpsToolbar(scoList, todayName, stores) {
-    const doneCount = stores.filter(s => s.checkedIn).length;
-
     return `
       <div class="ops-toolbar" id="ops-toolbar">
         <div class="ops-controls">
@@ -2807,7 +2643,7 @@
           <button class="action-btn btn-secondary" onclick="window.refreshOpsGps()" style="padding:6px 10px; font-size:12px;">
             <i class="fa-solid fa-arrows-rotate"></i> GPS
           </button>
-          <span id="ops-visit-count" style="font-weight:700; color:var(--text-main);">${doneCount}/${stores.length} Visit</span>
+          <span id="ops-visit-count" style="font-weight:700; color:var(--text-main);">${stores.length} Toko</span>
         </div>
       </div>
     `;
@@ -2822,99 +2658,19 @@
       const distHtml = st.distM !== null
         ? `<span class="ops-dist-text ${st.distM > 150 ? 'far' : ''}">${formatDistance(st.distM)}</span>`
         : `<span style="color:var(--text-muted);">-</span>`;
-      const statusHtml = st.checkedIn
-        ? `<span style="color:#059669; font-weight:700;"><i class="fa-solid fa-circle-check"></i> Checked-in ${st.checkedIn.checkin_time || ''}</span>`
-        : `<span style="color:var(--text-muted);">Belum visit</span>`;
-
       return `
-        <div class="ops-store-row ${st.checkedIn ? 'checked-in' : ''}">
+        <div class="ops-store-row">
           <div class="ops-store-info">
             <div class="ops-store-name">#${idx + 1} ${escapeHtml(st.name)}</div>
             <div class="ops-store-meta">
               <span>${escapeHtml(st.cabang || '-')}</span>
               <span>&bull; ${escapeHtml(st.jadwal || '-')}</span>
               <span>&bull; Jarak: ${distHtml}</span>
-              <span>&bull; ${statusHtml}</span>
             </div>
           </div>
           <div style="display:flex; gap:6px; flex-shrink:0;">
             ${mapUrl ? `<a href="${mapUrl}" target="_blank" class="action-btn btn-secondary" style="padding:7px 10px; font-size:12px;"><i class="fa-solid fa-map-pin"></i></a>` : ''}
-            <button class="action-btn btn-primary" onclick="window.selectCheckinStore('${escapeAttr(st.aid)}')" style="display:none; padding:7px 12px; font-size:12px;">
-              <i class="fa-solid fa-camera"></i> Check-in
-            </button>
           </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  function buildCheckinCameraHtml(sel) {
-    if (!sel) return '';
-    const distInfo = sel.distM !== null
-      ? `<span class="ops-dist-text ${sel.distM > 150 ? 'far' : ''}">${formatDistance(sel.distM)} dari lokasi Anda</span>`
-      : `<span style="color:#d97706;">Jarak GPS belum terbaca</span>`;
-
-    const alertHtml = state.checkinAlert
-      ? (state.checkinAlert.type === 'error'
-        ? `<div class="ops-ai-alert"><i class="fa-solid fa-triangle-exclamation" style="margin-top:2px;"></i><div>${escapeHtml(state.checkinAlert.message)}</div></div>`
-        : `<div class="ops-ai-success"><i class="fa-solid fa-circle-check" style="margin-top:2px;"></i><div>${escapeHtml(state.checkinAlert.message)}</div></div>`)
-      : '';
-
-    return `
-      <div class="ops-camera-panel">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
-          <div>
-            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600;">TOKO TERPILIH UNTUK CHECK-IN</div>
-            <div style="font-size:16px; font-weight:800; color:var(--text-main); margin-top:2px;">${escapeHtml(sel.name)}</div>
-            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">
-              Jadwal: ${escapeHtml(sel.jadwal || '-')} &bull; ${distInfo}
-            </div>
-          </div>
-          <label class="action-btn btn-primary" style="cursor:pointer; margin:0;">
-            <i class="fa-solid fa-camera"></i> ${state.checkinPhotoB64 ? 'Foto Ulang' : 'Ambil Foto Selfie Depan Toko'}
-            <input type="file" accept="image/*" capture="user" style="display:none;" onchange="window.onCheckinPhotoSelected(this)">
-          </label>
-        </div>
-
-        ${state.checkinPhotoB64 ? `
-          <div style="margin-top:12px;">
-            <img src="${state.checkinPhotoB64}" class="ops-photo-preview" alt="Preview Selfie">
-            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center;">
-              <input id="checkin-note-input" type="text" class="ops-input" placeholder="Catatan kunjungan (opsional)..." value="${escapeAttr(state.checkinNote)}" style="flex:1; min-width:180px;">
-              <button class="action-btn btn-primary" onclick="window.submitScoCheckin()" ${state.checkinSubmitting ? 'disabled' : ''}>
-                ${state.checkinSubmitting ? '<i class="fa-solid fa-circle-notch fa-spin"></i> AI Memverifikasi...' : '<i class="fa-solid fa-paper-plane"></i> Kirim Check-in'}
-              </button>
-            </div>
-          </div>
-        ` : ''}
-
-        ${alertHtml}
-      </div>
-    `;
-  }
-
-  function buildCheckinListHtml(stores, sel) {
-    if (stores.length === 0) {
-      return `<div class="empty-state"><i class="fa-solid fa-store-slash"></i><p>Tidak ada toko ditemukan.</p></div>`;
-    }
-    return stores.map((st, idx) => {
-      const isSel = sel && String(sel.aid).toUpperCase() === String(st.aid).toUpperCase();
-      const distHtml = st.distM !== null
-        ? `<span class="ops-dist-text ${st.distM > 150 ? 'far' : ''}">${formatDistance(st.distM)}</span>`
-        : `<span style="color:var(--text-muted);">-</span>`;
-      return `
-        <div class="ops-store-row ${isSel ? 'selected' : ''} ${st.checkedIn ? 'checked-in' : ''}" onclick="window.selectCheckinStore('${escapeAttr(st.aid)}')" style="cursor:pointer;">
-          <div class="ops-store-info">
-            <div class="ops-store-name">#${idx + 1} ${escapeHtml(st.name)}</div>
-            <div class="ops-store-meta">
-              <span>${escapeHtml(st.jadwal || '-')}</span>
-              <span>&bull; ${distHtml}</span>
-              ${st.checkedIn ? `<span style="color:#059669; font-weight:700;">&bull; Sudah Check-in ${st.checkedIn.checkin_time}</span>` : ''}
-            </div>
-          </div>
-          <span style="font-size:12px; font-weight:700; color:var(--primary);">
-            ${isSel ? '<i class="fa-solid fa-circle-dot"></i> Dipilih' : 'Pilih'}
-          </span>
         </div>
       `;
     }).join('');
@@ -2930,28 +2686,15 @@
     const { stores } = getOpsStoresForSales();
     const gpsEl = document.getElementById('ops-gps-badge');
     const visitEl = document.getElementById('ops-visit-count');
-    const camEl = document.getElementById('ops-camera-container');
 
     if (gpsEl) gpsEl.innerHTML = getOpsGpsBadgeHtml();
-    if (visitEl) {
-      const doneCount = stores.filter(s => s.checkedIn).length;
-      visitEl.textContent = `${doneCount}/${stores.length} Visit`;
-    }
+    if (visitEl) visitEl.textContent = `${stores.length} Toko`;
 
-    if (state.currentRoute === '#checkin') {
-      if (!state.selectedCheckinStore && stores.length > 0 && state.gpsStatus === 'ready') {
-        state.selectedCheckinStore = stores[0];
-      }
-      if (camEl) camEl.innerHTML = buildCheckinCameraHtml(state.selectedCheckinStore);
-      listEl.innerHTML = buildCheckinListHtml(stores, state.selectedCheckinStore);
-    } else {
-      listEl.innerHTML = buildJadwalListHtml(stores);
-    }
+    listEl.innerHTML = buildJadwalListHtml(stores);
   }
 
   function renderJadwalView(container) {
     if (state.gpsStatus === 'idle') requestGpsLocation(false);
-    if (state.todayCheckins.length === 0) loadTodayCheckins(true);
 
     const { stores, scoList, todayName } = getOpsStoresForSales();
 
@@ -2959,28 +2702,6 @@
       ${renderOpsToolbar(scoList, todayName, stores)}
       <div class="ops-store-list" id="ops-store-list-container">
         ${buildJadwalListHtml(stores)}
-      </div>
-    `;
-  }
-
-  function renderCheckinView(container) {
-    if (state.gpsStatus === 'idle') requestGpsLocation(false);
-    if (state.todayCheckins.length === 0) loadTodayCheckins(true);
-
-    const { stores, scoList, todayName } = getOpsStoresForSales();
-    if (!state.selectedCheckinStore && stores.length > 0 && state.gpsStatus === 'ready') {
-      state.selectedCheckinStore = stores[0];
-    }
-    const sel = state.selectedCheckinStore;
-
-    container.innerHTML = `
-      ${renderOpsToolbar(scoList, todayName, stores)}
-      <div id="ops-camera-container">${buildCheckinCameraHtml(sel)}</div>
-      <div style="font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">
-        PILIH TOKO (OTOMATIS DIURUTKAN DARI JARAK TERDEKAT)
-      </div>
-      <div class="ops-store-list" id="ops-store-list-container">
-        ${buildCheckinListHtml(stores, sel)}
       </div>
     `;
   }
@@ -3043,10 +2764,6 @@
             <a href="#jadwal" class="nav-link">
               <i class="fa-solid fa-calendar-check"></i>
               <span>Jadwal Kunjungan</span>
-            </a>
-            <a href="#checkin" class="nav-link" style="display:none;">
-              <i class="fa-solid fa-location-dot"></i>
-              <span>Check-in Toko</span>
             </a>
 
             <div class="nav-heading">Preferensi</div>
@@ -3119,10 +2836,6 @@
         <a href="#jadwal" class="sco-bottom-item ${state.currentRoute === '#jadwal' ? 'active' : ''}">
           <i class="fa-solid fa-calendar-check"></i>
           <span>Jadwal</span>
-        </a>
-        <a href="#checkin" class="sco-bottom-item ${state.currentRoute === '#checkin' ? 'active' : ''}" style="display:none;">
-          <i class="fa-solid fa-location-dot"></i>
-          <span>Check-in</span>
         </a>
         <a href="#kpi-sco" class="sco-bottom-item ${state.currentRoute === '#kpi-sco' ? 'active' : ''}">
           <i class="fa-solid fa-bullseye"></i>
